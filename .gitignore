@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+venv/
+*.pyc
+
+# Terraform 
+.terraform/
+*.tfstate
+*.tfstate.backup
+.terraform.lock.hcl
+
+# SSH Keys 
+terraform/tf-key
+terraform/tf-key.pub
+
+# OS Files
+.DS_Store
+
+
+# My files
+file.txt
