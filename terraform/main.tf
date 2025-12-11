@@ -2,8 +2,6 @@ provider "aws" {
   region = "eu-north-1" # Stockholm
 }
 
-# 1. FIND THE CORRECT OS AUTOMATICALLY
-# This looks up "Amazon Linux 2023" exactly like you did manually
 data "aws_ami" "amazon_linux_2023" {
   most_recent = true
   owners      = ["amazon"]
@@ -15,8 +13,8 @@ data "aws_ami" "amazon_linux_2023" {
 
 # 2. SECURITY GROUP (Firewall)
 resource "aws_security_group" "devops_sg" {
-  name        = "devops-interview-sg-stockholm"
-  description = "Allow SSH, HTTP, and Monitoring"
+  name        = "devops-interview-sg-monitoring-final"
+  description = "Allow SSH, HTTP, and Netdata Monitoring"
 
   ingress {
     description = "SSH"
@@ -34,10 +32,11 @@ resource "aws_security_group" "devops_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # --- MONITORING PORT ---
   ingress {
-    description = "App Debug"
-    from_port   = 8000
-    to_port     = 8000
+    description = "Netdata Dashboard"
+    from_port   = 19999
+    to_port     = 19999
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
@@ -52,31 +51,41 @@ resource "aws_security_group" "devops_sg" {
 
 # 3. KEY PAIR
 resource "aws_key_pair" "deployer" {
-  key_name   = "terraform-deployer-key-stockholm"
+  key_name   = "terraform-deployer-key-final"
   public_key = file("tf-key.pub")
 }
 
 # 4. THE SERVER
 resource "aws_instance" "app_server" {
-  # Uses the ID found in step 1
   ami           = data.aws_ami.amazon_linux_2023.id 
-  
-  # Set to t3.micro as per your manual success
   instance_type = "t3.micro" 
   
   key_name      = aws_key_pair.deployer.key_name
   security_groups = [aws_security_group.devops_sg.name]
 
-  # Install Docker automatically
+  # --- Script to automatically setup docker---
   user_data = <<-EOF
               #!/bin/bash
+              # A. Create Swap File (Prevents Server Crash on Low RAM)
+              dd if=/dev/zero of=/swapfile bs=128M count=16
+              chmod 600 /swapfile
+              mkswap /swapfile
+              swapon /swapfile
+              echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
+
+              # B. Install Updates & Docker
               dnf update -y
               dnf install -y docker git
               service docker start
               usermod -a -G docker ec2-user
+
+              # C. Install Netdata (Monitoring)
+              # Installs the agent and starts the dashboard on Port 19999
+              wget -O /tmp/netdata-kickstart.sh https://my-netdata.io/kickstart.sh
+              sh /tmp/netdata-kickstart.sh --non-interactive --stable-channel
               EOF
 
   tags = {
-    Name = "DevOps-Interview-Stockholm"
+    Name = "DevOps-Interview-Monitoring-Final"
   }
 }
